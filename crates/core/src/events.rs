@@ -277,6 +277,9 @@ pub struct EventStreamQuery {
     /// Stream ID for stateful streams - enables server-side cursor persistence
     /// When provided, the server tracks the last consumed event for this stream
     pub stream_id: Option<String>,
+    /// Maximum duration in seconds before the stream ends (client should reconnect)
+    /// Defaults to 300 seconds (5 minutes) for serverless compatibility
+    pub timeout_secs: Option<u64>,
 }
 
 /// Creates a CloudEvent from event data using the official SDK

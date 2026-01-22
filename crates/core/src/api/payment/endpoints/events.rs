@@ -5,11 +5,17 @@
 //! - `/events?last=10` - Last 10 events, then live
 //! - `/events?cursor=abc-123` - Events after cursor, then live
 //! - `/events?stream_id=my-stream` - Stateful stream with server-side cursor
+//! - `/events?timeout_secs=60` - Custom timeout before stream ends
 //!
 //! This endpoint uses DB polling for serverless/Lambda compatibility,
 //! eliminating the need for background consumer threads.
+//!
+//! ## Stream Lifecycle
+//! The stream automatically ends after reaching time or event limits to ensure
+//! compatibility with serverless environments (Lambda, CloudFront). Clients
+//! should reconnect using the last event ID as cursor for seamless continuation.
 
-use std::{convert::Infallible, sync::Arc, time::Duration};
+use std::{convert::Infallible, sync::Arc, time::{Duration, Instant}};
 
 use axum::{
     Extension,
@@ -33,6 +39,16 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// Maximum number of events to return per poll
 const POLL_BATCH_SIZE: i64 = 100;
 
+/// Default maximum stream duration before requiring reconnection (5 minutes)
+/// This keeps connections within serverless timeout limits
+const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Maximum allowed stream timeout (10 minutes)
+const MAX_STREAM_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// Maximum events to send before requiring reconnection
+const MAX_EVENTS_PER_STREAM: usize = 10000;
+
 /// GET /events - SSE endpoint for live payment events
 /// Uses DB polling for serverless compatibility
 pub async fn handler(
@@ -49,6 +65,13 @@ pub async fn handler(
 
 /// Create an SSE stream that polls the database for new events
 /// This approach works in serverless environments where background threads aren't available
+///
+/// The stream automatically ends after:
+/// - `timeout_secs` (default 300s) has elapsed
+/// - `MAX_EVENTS_PER_STREAM` events have been sent
+///
+/// When the stream ends, a "reconnect" event is sent to signal the client to reconnect.
+/// The client should use the last event ID as cursor for seamless continuation.
 fn create_polling_sse_stream(
     db_manager: Arc<DbManager>,
     payment_stack_id: String,
@@ -57,16 +80,26 @@ fn create_polling_sse_stream(
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let stream_id = query.stream_id.clone();
 
+    // Determine stream timeout - use query param, default, or cap at max
+    let stream_timeout = query.timeout_secs
+        .map(|s| Duration::from_secs(s).min(MAX_STREAM_TIMEOUT))
+        .unwrap_or(DEFAULT_STREAM_TIMEOUT);
+
     info!(
         stream_id = ?stream_id,
         last = ?query.last,
         cursor = ?query.cursor,
+        timeout_secs = ?stream_timeout.as_secs(),
         payment_stack_id = %payment_stack_id,
         is_sandbox = %is_sandbox,
         "Creating DB-polling SSE stream"
     );
 
     let stream = async_stream::stream! {
+        // Track stream lifetime
+        let stream_start = Instant::now();
+        let mut events_sent: usize = 0;
+
         // Determine initial cursor
         let mut current_cursor: Option<String> = query.cursor.clone();
 
@@ -118,12 +151,28 @@ fn create_polling_sse_stream(
             replay_count = replay_events.len(),
             "Replaying initial events from DB"
         );
+
         // Send replay events
         for event in replay_events {
+            // Check event limit before sending
+            if events_sent >= MAX_EVENTS_PER_STREAM {
+                info!(
+                    stream_id = ?stream_id,
+                    events_sent = %events_sent,
+                    "Event limit reached during replay, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+                return;
+            }
+
             current_cursor = Some(event.event_id.clone());
+            events_sent += 1;
             info!(
                 stream_id = ?stream_id,
                 event_id = %event.event_id,
+                events_sent = %events_sent,
                 "Sending replay event"
             );
             yield Ok(SseEvent::default()
@@ -135,11 +184,39 @@ fn create_polling_sse_stream(
         info!(
             stream_id = ?stream_id,
             cursor = ?current_cursor,
+            events_sent = %events_sent,
             "Entering DB polling loop"
         );
 
         // Poll for new events
         loop {
+            // Check time limit
+            if stream_start.elapsed() >= stream_timeout {
+                info!(
+                    stream_id = ?stream_id,
+                    elapsed_secs = %stream_start.elapsed().as_secs(),
+                    events_sent = %events_sent,
+                    "Stream timeout reached, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"timeout","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+                break;
+            }
+
+            // Check event limit
+            if events_sent >= MAX_EVENTS_PER_STREAM {
+                info!(
+                    stream_id = ?stream_id,
+                    events_sent = %events_sent,
+                    "Event limit reached, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+                break;
+            }
+
             tokio::time::sleep(POLL_INTERVAL).await;
 
             let new_events = if let Some(ref cursor) = current_cursor {
@@ -162,12 +239,27 @@ fn create_polling_sse_stream(
             };
 
             for event in new_events {
+                // Check event limit before each event
+                if events_sent >= MAX_EVENTS_PER_STREAM {
+                    info!(
+                        stream_id = ?stream_id,
+                        events_sent = %events_sent,
+                        "Event limit reached mid-batch, signaling reconnect"
+                    );
+                    yield Ok(SseEvent::default()
+                        .event("reconnect")
+                        .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+                    return;
+                }
+
+                current_cursor = Some(event.event_id.clone());
+                events_sent += 1;
                 info!(
                     stream_id = ?stream_id,
                     event_id = %event.event_id,
+                    events_sent = %events_sent,
                     "Sending new event from DB poll"
                 );
-                current_cursor = Some(event.event_id.clone());
                 yield Ok(SseEvent::default()
                     .id(event.event_id)
                     .event("payment")
