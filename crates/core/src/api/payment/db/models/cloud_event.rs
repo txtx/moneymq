@@ -70,10 +70,6 @@ pub fn get_events_after_cursor(
     is_sandbox: bool,
     limit: i64,
 ) -> QueryResult<Vec<CloudEventModel>> {
-    println!(
-        "Getting events after cursor {} for payment_stack_id {} (sandbox: {})",
-        cursor_event_id, payment_stack_id, is_sandbox
-    );
     // First, find the created_at of the cursor event
     let cursor_time: Option<DateTime<Utc>> = cloud_events::table
         .filter(cloud_events::event_id.eq(cursor_event_id))

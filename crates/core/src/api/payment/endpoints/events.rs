@@ -112,9 +112,20 @@ fn create_polling_sse_stream(
             }
         };
 
+        info!(
+            stream_id = ?stream_id,
+            cursor = ?current_cursor,
+            replay_count = replay_events.len(),
+            "Replaying initial events from DB"
+        );
         // Send replay events
         for event in replay_events {
             current_cursor = Some(event.event_id.clone());
+            info!(
+                stream_id = ?stream_id,
+                event_id = %event.event_id,
+                "Sending replay event"
+            );
             yield Ok(SseEvent::default()
                 .id(event.event_id)
                 .event("payment")
