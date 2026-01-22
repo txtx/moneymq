@@ -98,7 +98,7 @@ pub async fn list_accounts(
                         },
                     )) => json!({
                         "address": address,
-                        "secretKeyHex": bs58::encode(keypair_bytes).into_string(),
+                        "secretKey": bs58::encode(keypair_bytes).into_string(),
                         "label": label,
                     }),
                 };
