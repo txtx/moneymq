@@ -229,8 +229,8 @@ pub async fn handler(
         if let Ok(json_str) = serde_json::to_string(&envelope) {
             let event_time = event
                 .time()
-                .map(|t| t.timestamp_millis())
-                .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                .cloned()
+                .unwrap_or_else(chrono::Utc::now);
             if let Err(e) = state.db_manager.insert_cloud_event(
                 envelope.id.clone(),
                 envelope.ty.clone(),
@@ -333,8 +333,8 @@ pub async fn handler(
                                 if let Ok(json_str) = serde_json::to_string(&envelope) {
                                     let event_time = completed_cloud_event
                                         .time()
-                                        .map(|t| t.timestamp_millis())
-                                        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                                        .cloned()
+                                        .unwrap_or_else(chrono::Utc::now);
                                     if let Err(e) = state.db_manager.insert_cloud_event(
                                         envelope.id.clone(),
                                         envelope.ty.clone(),

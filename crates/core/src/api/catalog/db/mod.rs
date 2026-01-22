@@ -9,7 +9,7 @@ pub use models::{NewPrice, NewProduct, PriceModel, ProductModel, UpdatePrice, Up
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./src/api/catalog/db/migrations");
 
-#[cfg(feature = "sqlite")]
+#[cfg(all(feature = "sqlite", not(feature = "postgres")))]
 type DbConnection = diesel::sqlite::SqliteConnection;
 #[cfg(feature = "postgres")]
 type DbConnection = diesel::pg::PgConnection;

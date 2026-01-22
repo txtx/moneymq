@@ -342,7 +342,7 @@ impl ChannelManager {
             _ => return,
         };
 
-        let event_time = chrono::Utc::now().timestamp_millis();
+        let event_time = chrono::Utc::now();
         if let Err(e) = db.update_event_stream_cursor(
             stream_id,
             &ctx.payment_stack_id,
@@ -764,8 +764,8 @@ fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> C
                                 if let Ok(json_str) = serde_json::to_string(&envelope) {
                                     let event_time = cloud_event
                                         .time()
-                                        .map(|t| t.timestamp_millis())
-                                        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                                        .cloned()
+                                        .unwrap_or_else(chrono::Utc::now);
                                     if let Err(e) = db_manager.insert_cloud_event(
                                         envelope.id.clone(),
                                         envelope.ty.clone(),

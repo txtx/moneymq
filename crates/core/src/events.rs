@@ -518,8 +518,6 @@ impl StatefulEventBroadcaster {
             let event_id = json_event.id.clone();
             let event_type = json_event.ty.clone();
             let event_source = json_event.source.clone();
-            let event_time = json_event.time.timestamp_millis();
-
             info!(
                 event_id = %event_id,
                 event_type = %event_type,
@@ -534,7 +532,7 @@ impl StatefulEventBroadcaster {
                 event_id.clone(),
                 event_type.clone(),
                 event_source,
-                event_time,
+                json_event.time,
                 json_str.clone(),
                 &self.context.payment_stack_id,
                 self.context.is_sandbox,
@@ -685,7 +683,12 @@ impl StatefulEventBroadcaster {
     }
 
     /// Update the cursor for a stateful stream after consuming an event
-    pub fn update_stream_cursor(&self, stream_id: &str, event_id: &str, event_time: i64) {
+    pub fn update_stream_cursor(
+        &self,
+        stream_id: &str,
+        event_id: &str,
+        event_time: chrono::DateTime<chrono::Utc>,
+    ) {
         info!(
             stream_id = %stream_id,
             event_id = %event_id,
@@ -843,7 +846,7 @@ pub fn create_stateful_sse_stream(
                     prev_event_id = %prev_id,
                     "Updating cursor for previous replay event"
                 );
-                let event_time = chrono::Utc::now().timestamp_millis();
+                let event_time = chrono::Utc::now();
                 b.update_stream_cursor(sid, prev_id, event_time);
             }
 
@@ -868,7 +871,7 @@ pub fn create_stateful_sse_stream(
                 last_event_id = %last_id,
                 "Updating cursor for last replay event before entering live loop"
             );
-            let event_time = chrono::Utc::now().timestamp_millis();
+            let event_time = chrono::Utc::now();
             b.update_stream_cursor(sid, last_id, event_time);
         }
 
@@ -896,7 +899,7 @@ pub fn create_stateful_sse_stream(
                             event_id = %event_id,
                             "Updating cursor for live event"
                         );
-                        let event_time = chrono::Utc::now().timestamp_millis();
+                        let event_time = chrono::Utc::now();
                         b.update_stream_cursor(sid, &event_id, event_time);
                     }
                 }
@@ -951,7 +954,7 @@ mod tests {
         let mut event_ids = Vec::new();
         for i in 0..count {
             let event_id = format!("{}_{}", prefix, i);
-            let event_time = chrono::Utc::now().timestamp_millis() + (i as i64 * 100);
+            let event_time = chrono::Utc::now() + chrono::Duration::milliseconds(i as i64 * 100);
             db.insert_cloud_event(
                 event_id.clone(),
                 "payment.settlement.succeeded".to_string(),
@@ -1051,7 +1054,7 @@ mod tests {
 
         // Update cursor to last event (simulating client consumed all events)
         let last_event_id = &event_ids[9];
-        let event_time = chrono::Utc::now().timestamp_millis();
+        let event_time = chrono::Utc::now();
         broadcaster.update_stream_cursor(stream_id, last_event_id, event_time);
 
         // Simulate reconnection with last=5 - should get 0 events since cursor is at the end
@@ -1078,7 +1081,7 @@ mod tests {
 
         // Set cursor to event_4 (last of first batch)
         let cursor_event = &first_batch[4];
-        let event_time = chrono::Utc::now().timestamp_millis();
+        let event_time = chrono::Utc::now();
         broadcaster.update_stream_cursor(stream_id, cursor_event, event_time);
 
         // Insert more events while client is disconnected (with different prefix)
@@ -1120,7 +1123,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             &event_ids[4],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Reconnect - should get events 5-9 (5 events)
@@ -1149,7 +1152,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             &event_ids[15],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Request with explicit cursor at event_5 and limit=3
@@ -1191,7 +1194,7 @@ mod tests {
 
         let stream_id = "cursor_persist_stream";
         let event_id = "test_event_123";
-        let event_time = chrono::Utc::now().timestamp_millis();
+        let event_time = chrono::Utc::now();
 
         // First create the stream by calling get_stateful_replay_events
         let _ = broadcaster.get_stateful_replay_events(stream_id, None, 0);
@@ -1248,7 +1251,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_a,
             &event_ids[9],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Stream B is new
@@ -1363,7 +1366,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             "nonexistent_event",
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Should return empty since cursor event doesn't exist
@@ -1389,7 +1392,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             &first_batch[1],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Insert 100 more events while disconnected (with different prefix)
@@ -1421,7 +1424,7 @@ mod tests {
             "test_stack",
             true,
             "test_event",
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         assert!(result.is_ok(), "Update should succeed");
@@ -1438,7 +1441,7 @@ mod tests {
             "test_stack",
             true,
             "test_event",
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         assert!(result.is_ok(), "Update should not error");
@@ -1474,7 +1477,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             &event_ids[0],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Verify cursor was persisted
@@ -1517,7 +1520,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             &batch1[2],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // User disconnects, more events arrive
@@ -1617,7 +1620,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_a,
             &events[9],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Stream B: consumes only 5, cursor at event 4
@@ -1626,7 +1629,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_b,
             &events[4],
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Insert 2 more events
@@ -1859,7 +1862,7 @@ mod tests {
             "sim_hist_1".to_string(),
             "payment.settlement.succeeded".to_string(),
             "moneymq".to_string(),
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
             r#"{"id":"sim_hist_1"}"#.to_string(),
             "sim_stack",
             true,
@@ -1870,7 +1873,7 @@ mod tests {
             "sim_hist_2".to_string(),
             "payment.settlement.succeeded".to_string(),
             "moneymq".to_string(),
-            chrono::Utc::now().timestamp_millis() + 100,
+            chrono::Utc::now() + chrono::Duration::milliseconds(100),
             r#"{"id":"sim_hist_2"}"#.to_string(),
             "sim_stack",
             true,
@@ -1914,7 +1917,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             "sim_stream",
             "sim_live_1",
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Step 7: Verify cursor was updated
@@ -2082,7 +2085,7 @@ mod tests {
         broadcaster.update_stream_cursor(
             stream_id,
             "cursor_prod_event_2",
-            chrono::Utc::now().timestamp_millis(),
+            chrono::Utc::now(),
         );
 
         // Verify cursor is set

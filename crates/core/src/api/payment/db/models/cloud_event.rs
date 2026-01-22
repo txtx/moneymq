@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -10,11 +11,11 @@ pub struct CloudEventModel {
     pub event_id: String,
     pub event_type: String,
     pub event_source: String,
-    pub event_time: i64,
+    pub event_time: DateTime<Utc>,
     pub data_json: String,
     pub payment_stack_id: String,
     pub is_sandbox: bool,
-    pub created_at: i64,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Insertable)]
@@ -23,11 +24,11 @@ pub struct NewCloudEvent {
     pub event_id: String,
     pub event_type: String,
     pub event_source: String,
-    pub event_time: i64,
+    pub event_time: DateTime<Utc>,
     pub data_json: String,
     pub payment_stack_id: String,
     pub is_sandbox: bool,
-    pub created_at: i64,
+    pub created_at: DateTime<Utc>,
 }
 
 impl NewCloudEvent {
@@ -35,12 +36,12 @@ impl NewCloudEvent {
         event_id: String,
         event_type: String,
         event_source: String,
-        event_time: i64,
+        event_time: DateTime<Utc>,
         data_json: String,
         payment_stack_id: String,
         is_sandbox: bool,
     ) -> Self {
-        let created_at = chrono::Utc::now().timestamp_millis();
+        let created_at = Utc::now();
         Self {
             event_id,
             event_type,
@@ -69,8 +70,12 @@ pub fn get_events_after_cursor(
     is_sandbox: bool,
     limit: i64,
 ) -> QueryResult<Vec<CloudEventModel>> {
+    println!(
+        "Getting events after cursor {} for payment_stack_id {} (sandbox: {})",
+        cursor_event_id, payment_stack_id, is_sandbox
+    );
     // First, find the created_at of the cursor event
-    let cursor_time: Option<i64> = cloud_events::table
+    let cursor_time: Option<DateTime<Utc>> = cloud_events::table
         .filter(cloud_events::event_id.eq(cursor_event_id))
         .filter(cloud_events::payment_stack_id.eq(payment_stack_id))
         .filter(cloud_events::is_sandbox.eq(is_sandbox))

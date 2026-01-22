@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use moneymq_types::x402::transactions::TransactionCustomer;
 use serde::{Deserialize, Serialize};
@@ -9,8 +10,8 @@ use crate::api::payment::db::{PooledConnection, schema::*};
 #[diesel(table_name = transaction_customers)]
 pub struct TransactionCustomerModel {
     pub id: i32,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     pub label: Option<String>,
     pub address: String,
 }
@@ -27,14 +28,14 @@ impl From<TransactionCustomerModel> for TransactionCustomer {
 #[derive(Insertable)]
 #[diesel(table_name = transaction_customers)]
 pub struct NewTransactionCustomer<'a> {
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     pub label: Option<&'a str>,
     pub address: &'a str,
 }
 impl<'a> NewTransactionCustomer<'a> {
     pub fn new(label: Option<&'a str>, address: &'a str) -> NewTransactionCustomer<'a> {
-        let timestamp = chrono::Utc::now().timestamp();
+        let timestamp = Utc::now();
         Self {
             created_at: timestamp,
             updated_at: timestamp,
