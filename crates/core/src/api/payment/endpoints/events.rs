@@ -15,7 +15,11 @@
 //! compatibility with serverless environments (Lambda, CloudFront). Clients
 //! should reconnect using the last event ID as cursor for seamless continuation.
 
-use std::{convert::Infallible, sync::Arc, time::{Duration, Instant}};
+use std::{
+    convert::Infallible,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension,
@@ -39,12 +43,12 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// Maximum number of events to return per poll
 const POLL_BATCH_SIZE: i64 = 100;
 
-/// Default maximum stream duration before requiring reconnection (5 minutes)
+/// Default maximum stream duration before requiring reconnection (10 seconds)
 /// This keeps connections within serverless timeout limits
-const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(300);
+const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Maximum allowed stream timeout (10 minutes)
-const MAX_STREAM_TIMEOUT: Duration = Duration::from_secs(600);
+/// Maximum allowed stream timeout (20 seconds)
+const MAX_STREAM_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Maximum events to send before requiring reconnection
 const MAX_EVENTS_PER_STREAM: usize = 10000;
@@ -81,7 +85,8 @@ fn create_polling_sse_stream(
     let stream_id = query.stream_id.clone();
 
     // Determine stream timeout - use query param, default, or cap at max
-    let stream_timeout = query.timeout_secs
+    let stream_timeout = query
+        .timeout_secs
         .map(|s| Duration::from_secs(s).min(MAX_STREAM_TIMEOUT))
         .unwrap_or(DEFAULT_STREAM_TIMEOUT);
 
