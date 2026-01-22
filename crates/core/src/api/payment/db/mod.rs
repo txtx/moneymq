@@ -420,7 +420,7 @@ impl DbManager {
         payment_stack_id: &str,
         is_sandbox: bool,
     ) -> DbResult<()> {
-        println!("Inserting cloud event with ID {}", event_id);
+        debug!("Inserting cloud event with ID {}", event_id);
         let mut conn = self
             .payment_db_conn
             .get()
@@ -450,7 +450,7 @@ impl DbManager {
         is_sandbox: bool,
         limit: i64,
     ) -> DbResult<Vec<models::CloudEventModel>> {
-        println!(
+        debug!(
             "DbManager: Getting events after cursor {} for payment_stack_id {} (sandbox: {})",
             cursor_event_id, payment_stack_id, is_sandbox
         );
@@ -476,7 +476,7 @@ impl DbManager {
         is_sandbox: bool,
         limit: i64,
     ) -> DbResult<Vec<models::CloudEventModel>> {
-        println!(
+        debug!(
             "DbManager: Getting last {} events for payment_stack_id {} (sandbox: {})",
             limit, payment_stack_id, is_sandbox
         );
