@@ -627,7 +627,7 @@ pub async fn publish_attachment_handler(
 }
 
 /// Create the transaction:completed event with JWT receipt containing all attachments
-fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> ChannelEvent {
+pub(crate) fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> ChannelEvent {
     info!(
         channel_id = %channel_id,
         has_jwt_key_pair = manager.jwt_key_pair.is_some(),

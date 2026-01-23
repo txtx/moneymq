@@ -45,6 +45,21 @@ pub async fn handler(
         request.payment_requirements.network
     );
 
+    // Free-tier: skip on-chain settlement when payment amount is 0
+    if request.payment_requirements.max_amount_required.0 == "0" {
+        info!("Free-tier: skipping settle (payment not required)");
+        return (
+            StatusCode::OK,
+            Json(SettleResponse {
+                success: true,
+                error_reason: None,
+                payer: request.payment_requirements.pay_to.clone(),
+                transaction: None,
+                network: request.payment_requirements.network.clone(),
+            }),
+        );
+    }
+
     // Verify network matches
     let Some(network_config) =
         state
