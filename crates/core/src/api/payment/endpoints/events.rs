@@ -186,19 +186,6 @@ fn create_polling_sse_stream(
                 .data(event.data_json));
         }
 
-        // If `last` was specified, this is a batch request - end after replay
-        if query.last.is_some() {
-            info!(
-                stream_id = ?stream_id,
-                events_sent = %events_sent,
-                "Batch request (last={:?}), ending stream after replay",
-                query.last
-            );
-            yield Ok(SseEvent::default()
-                .event("done")
-                .data(r#"{"reason":"batch_complete"}"#.to_string()));
-            return;
-        }
 
         info!(
             stream_id = ?stream_id,
