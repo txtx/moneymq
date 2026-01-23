@@ -10,7 +10,12 @@
 //! - `POST /payment/v1/channels/{channelId}/attachments` - Attach processor data to transaction
 //! - `GET /payment/v1/channels/transactions` - SSE stream for new transactions
 
-use std::{collections::HashMap, convert::Infallible, sync::Arc, time::{Duration, Instant}};
+use std::{
+    collections::HashMap,
+    convert::Infallible,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension,
@@ -627,7 +632,10 @@ pub async fn publish_attachment_handler(
 }
 
 /// Create the transaction:completed event with JWT receipt containing all attachments
-pub(crate) fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> ChannelEvent {
+pub(crate) fn create_completion_event(
+    manager: &Arc<ChannelManager>,
+    channel_id: &str,
+) -> ChannelEvent {
     info!(
         channel_id = %channel_id,
         has_jwt_key_pair = manager.jwt_key_pair.is_some(),
@@ -875,12 +883,12 @@ fn create_channel_sse_stream(
 
         // First, replay historical events
         for event in replay_events {
-            if events_sent >= MAX_EVENTS_PER_STREAM {
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"event_limit"}"#.to_string()));
-                return;
-            }
+            // if events_sent >= MAX_EVENTS_PER_STREAM {
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"event_limit"}"#.to_string()));
+            //     return;
+            // }
 
             let event_id = event.id().to_string();
             let json = serde_json::to_string(&event).unwrap_or_default();
@@ -900,31 +908,31 @@ fn create_channel_sse_stream(
         let mut rx = rx;
         loop {
             // Check time limit
-            if stream_start.elapsed() >= DEFAULT_STREAM_TIMEOUT {
-                info!(
-                    channel_id = %channel_id,
-                    elapsed_secs = %stream_start.elapsed().as_secs(),
-                    events_sent = %events_sent,
-                    "Channel stream timeout, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"timeout"}"#.to_string()));
-                break;
-            }
+            // if stream_start.elapsed() >= DEFAULT_STREAM_TIMEOUT {
+            //     info!(
+            //         channel_id = %channel_id,
+            //         elapsed_secs = %stream_start.elapsed().as_secs(),
+            //         events_sent = %events_sent,
+            //         "Channel stream timeout, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"timeout"}"#.to_string()));
+            //     break;
+            // }
 
-            // Check event limit
-            if events_sent >= MAX_EVENTS_PER_STREAM {
-                info!(
-                    channel_id = %channel_id,
-                    events_sent = %events_sent,
-                    "Channel stream event limit, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"event_limit"}"#.to_string()));
-                break;
-            }
+            // // Check event limit
+            // if events_sent >= MAX_EVENTS_PER_STREAM {
+            //     info!(
+            //         channel_id = %channel_id,
+            //         events_sent = %events_sent,
+            //         "Channel stream event limit, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"event_limit"}"#.to_string()));
+            //     break;
+            // }
 
             match rx.recv().await {
                 Ok(event) => {
@@ -970,29 +978,29 @@ fn create_transactions_sse_stream(
 
         loop {
             // Check time limit
-            if stream_start.elapsed() >= DEFAULT_STREAM_TIMEOUT {
-                info!(
-                    elapsed_secs = %stream_start.elapsed().as_secs(),
-                    events_sent = %events_sent,
-                    "Transactions stream timeout, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"timeout"}"#.to_string()));
-                break;
-            }
+            // if stream_start.elapsed() >= DEFAULT_STREAM_TIMEOUT {
+            //     info!(
+            //         elapsed_secs = %stream_start.elapsed().as_secs(),
+            //         events_sent = %events_sent,
+            //         "Transactions stream timeout, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"timeout"}"#.to_string()));
+            //     break;
+            // }
 
             // Check event limit
-            if events_sent >= MAX_EVENTS_PER_STREAM {
-                info!(
-                    events_sent = %events_sent,
-                    "Transactions stream event limit, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"event_limit"}"#.to_string()));
-                break;
-            }
+            // if events_sent >= MAX_EVENTS_PER_STREAM {
+            //     info!(
+            //         events_sent = %events_sent,
+            //         "Transactions stream event limit, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"event_limit"}"#.to_string()));
+            //     break;
+            // }
 
             match rx.recv().await {
                 Ok(notification) => {

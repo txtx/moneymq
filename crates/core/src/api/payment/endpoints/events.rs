@@ -160,17 +160,17 @@ fn create_polling_sse_stream(
         // Send replay events
         for event in replay_events {
             // Check event limit before sending
-            if events_sent >= MAX_EVENTS_PER_STREAM {
-                info!(
-                    stream_id = ?stream_id,
-                    events_sent = %events_sent,
-                    "Event limit reached during replay, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
-                return;
-            }
+            // if events_sent >= MAX_EVENTS_PER_STREAM {
+            //     info!(
+            //         stream_id = ?stream_id,
+            //         events_sent = %events_sent,
+            //         "Event limit reached during replay, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+            //     return;
+            // }
 
             current_cursor = Some(event.event_id.clone());
             events_sent += 1;
@@ -210,31 +210,31 @@ fn create_polling_sse_stream(
         // Poll for new events
         loop {
             // Check time limit
-            if stream_start.elapsed() >= stream_timeout {
-                info!(
-                    stream_id = ?stream_id,
-                    elapsed_secs = %stream_start.elapsed().as_secs(),
-                    events_sent = %events_sent,
-                    "Stream timeout reached, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"timeout","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
-                break;
-            }
+            // if stream_start.elapsed() >= stream_timeout {
+            //     info!(
+            //         stream_id = ?stream_id,
+            //         elapsed_secs = %stream_start.elapsed().as_secs(),
+            //         events_sent = %events_sent,
+            //         "Stream timeout reached, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"timeout","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+            //     break;
+            // }
 
-            // Check event limit
-            if events_sent >= MAX_EVENTS_PER_STREAM {
-                info!(
-                    stream_id = ?stream_id,
-                    events_sent = %events_sent,
-                    "Event limit reached, signaling reconnect"
-                );
-                yield Ok(SseEvent::default()
-                    .event("reconnect")
-                    .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
-                break;
-            }
+            // // Check event limit
+            // if events_sent >= MAX_EVENTS_PER_STREAM {
+            //     info!(
+            //         stream_id = ?stream_id,
+            //         events_sent = %events_sent,
+            //         "Event limit reached, signaling reconnect"
+            //     );
+            //     yield Ok(SseEvent::default()
+            //         .event("reconnect")
+            //         .data(r#"{"reason":"event_limit","cursor":"#.to_string() + &format!("\"{}\"", current_cursor.as_deref().unwrap_or("")) + "}"));
+            //     break;
+            // }
 
             tokio::time::sleep(POLL_INTERVAL).await;
 
