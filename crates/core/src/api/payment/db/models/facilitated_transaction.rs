@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use moneymq_types::x402::transactions::FacilitatedTransaction;
 use serde::{Deserialize, Serialize};
@@ -67,8 +68,8 @@ pub fn find_transaction_by_payment_hash(
 #[diesel(table_name = facilitated_transactions)]
 pub struct FacilitatedTransactionModel {
     pub id: i32,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     /// The product name
     pub product: Option<String>,
     /// The customer ID
@@ -155,8 +156,8 @@ impl From<FacilitatedTransactionWithCustomer> for FacilitatedTransaction {
     fn from(val: FacilitatedTransactionWithCustomer) -> Self {
         FacilitatedTransaction {
             id: val.facilitated.id,
-            created_at: val.facilitated.created_at,
-            updated_at: val.facilitated.updated_at,
+            created_at: val.facilitated.created_at.timestamp_millis(),
+            updated_at: val.facilitated.updated_at.timestamp_millis(),
             product: val.facilitated.product,
             customer: val.customer.map(|c| c.into()),
             amount: val.facilitated.amount,
@@ -179,8 +180,8 @@ impl From<FacilitatedTransactionWithCustomer> for FacilitatedTransaction {
 pub struct NewFacilitatedTransaction {
     pub product: Option<String>,
     pub customer_id: Option<i32>,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
     pub amount: String,
     pub currency: Option<String>,
     pub x402_payment_requirement: String,
@@ -204,7 +205,7 @@ impl NewFacilitatedTransaction {
         payment_stack_id: String,
         is_sandbox: bool,
     ) -> Self {
-        let timestamp = chrono::Utc::now().timestamp_millis();
+        let timestamp = Utc::now();
         Self {
             product,
             customer_id,
@@ -236,7 +237,7 @@ impl NewFacilitatedTransaction {
 pub struct UpdateFacilitatedTransaction {
     pub status: Option<String>,
     pub signature: Option<String>,
-    pub updated_at: i64,
+    pub updated_at: DateTime<Utc>,
     pub x402_settle_request: Option<String>,
     pub x402_settle_response: Option<String>,
 }
@@ -248,7 +249,7 @@ impl UpdateFacilitatedTransaction {
         x402_settle_request: Option<String>,
         x402_settle_response: Option<String>,
     ) -> Self {
-        let timestamp = chrono::Utc::now().timestamp_millis();
+        let timestamp = Utc::now();
         Self {
             status,
             signature,

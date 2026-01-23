@@ -45,6 +45,21 @@ pub async fn handler(
         request.payment_requirements.network
     );
 
+    // Free-tier: skip on-chain settlement when payment amount is 0
+    if request.payment_requirements.max_amount_required.0 == "0" {
+        info!("Free-tier: skipping settle (payment not required)");
+        return (
+            StatusCode::OK,
+            Json(SettleResponse {
+                success: true,
+                error_reason: None,
+                payer: request.payment_requirements.pay_to.clone(),
+                transaction: None,
+                network: request.payment_requirements.network.clone(),
+            }),
+        );
+    }
+
     // Verify network matches
     let Some(network_config) =
         state
@@ -229,8 +244,8 @@ pub async fn handler(
         if let Ok(json_str) = serde_json::to_string(&envelope) {
             let event_time = event
                 .time()
-                .map(|t| t.timestamp_millis())
-                .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                .cloned()
+                .unwrap_or_else(chrono::Utc::now);
             if let Err(e) = state.db_manager.insert_cloud_event(
                 envelope.id.clone(),
                 envelope.ty.clone(),
@@ -333,8 +348,8 @@ pub async fn handler(
                                 if let Ok(json_str) = serde_json::to_string(&envelope) {
                                     let event_time = completed_cloud_event
                                         .time()
-                                        .map(|t| t.timestamp_millis())
-                                        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                                        .cloned()
+                                        .unwrap_or_else(chrono::Utc::now);
                                     if let Err(e) = state.db_manager.insert_cloud_event(
                                         envelope.id.clone(),
                                         envelope.ty.clone(),

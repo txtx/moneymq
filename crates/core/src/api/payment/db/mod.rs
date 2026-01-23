@@ -14,7 +14,7 @@ pub mod schema;
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./src/api/payment/db/migrations");
 
-#[cfg(feature = "sqlite")]
+#[cfg(all(feature = "sqlite", not(feature = "postgres")))]
 type DbConnection = diesel::sqlite::SqliteConnection;
 #[cfg(feature = "postgres")]
 type DbConnection = diesel::pg::PgConnection;
@@ -25,11 +25,11 @@ pub type DbPool = Pool<ConnectionManager<DbConnection>>;
 
 /// Custom connection initializer for SQLite
 /// Enables WAL mode and sets busy_timeout for better concurrency
-#[cfg(feature = "sqlite")]
+#[cfg(all(feature = "sqlite", not(feature = "postgres")))]
 #[derive(Debug)]
 struct SqliteConnectionCustomizer;
 
-#[cfg(feature = "sqlite")]
+#[cfg(all(feature = "sqlite", not(feature = "postgres")))]
 impl diesel::r2d2::CustomizeConnection<DbConnection, diesel::r2d2::Error>
     for SqliteConnectionCustomizer
 {
@@ -139,7 +139,7 @@ impl DbManager {
         debug!("Establishing connection to database at {}", database_url);
         let manager = ConnectionManager::<DbConnection>::new(database_url);
 
-        #[cfg(feature = "sqlite")]
+        #[cfg(all(feature = "sqlite", not(feature = "postgres")))]
         let pool = Pool::builder()
             .connection_customizer(Box::new(SqliteConnectionCustomizer))
             .build(manager)
@@ -150,7 +150,7 @@ impl DbManager {
 
         // TODO: Migrate embedded migrations to be Postgres-compatible (currently SQLite syntax)
         // For now, skip auto-migrations on Postgres - tables must be created manually
-        #[cfg(feature = "sqlite")]
+        #[cfg(all(feature = "sqlite", not(feature = "postgres")))]
         {
             let mut pooled_connection = pool
                 .get()
@@ -415,11 +415,12 @@ impl DbManager {
         event_id: String,
         event_type: String,
         event_source: String,
-        event_time: i64,
+        event_time: chrono::DateTime<chrono::Utc>,
         data_json: String,
         payment_stack_id: &str,
         is_sandbox: bool,
     ) -> DbResult<()> {
+        debug!("Inserting cloud event with ID {}", event_id);
         let mut conn = self
             .payment_db_conn
             .get()
@@ -449,6 +450,10 @@ impl DbManager {
         is_sandbox: bool,
         limit: i64,
     ) -> DbResult<Vec<models::CloudEventModel>> {
+        debug!(
+            "DbManager: Getting events after cursor {} for payment_stack_id {} (sandbox: {})",
+            cursor_event_id, payment_stack_id, is_sandbox
+        );
         let mut conn = self
             .payment_db_conn
             .get()
@@ -471,6 +476,10 @@ impl DbManager {
         is_sandbox: bool,
         limit: i64,
     ) -> DbResult<Vec<models::CloudEventModel>> {
+        debug!(
+            "DbManager: Getting last {} events for payment_stack_id {} (sandbox: {})",
+            limit, payment_stack_id, is_sandbox
+        );
         let mut conn = self
             .payment_db_conn
             .get()
@@ -509,7 +518,7 @@ impl DbManager {
         payment_stack_id: &str,
         is_sandbox: bool,
         event_id: &str,
-        event_time: i64,
+        event_time: chrono::DateTime<chrono::Utc>,
     ) -> DbResult<usize> {
         let mut conn = self
             .payment_db_conn

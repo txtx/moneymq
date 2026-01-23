@@ -10,7 +10,7 @@
 //! - `POST /payment/v1/channels/{channelId}/attachments` - Attach processor data to transaction
 //! - `GET /payment/v1/channels/transactions` - SSE stream for new transactions
 
-use std::{collections::HashMap, convert::Infallible, sync::Arc};
+use std::{collections::HashMap, convert::Infallible, sync::Arc, time::{Duration, Instant}};
 
 use axum::{
     Extension,
@@ -43,6 +43,12 @@ const CHANNEL_BUFFER_SIZE: usize = 100;
 
 /// Default broadcast capacity for the transactions stream
 const TRANSACTIONS_BUFFER_SIZE: usize = 100;
+
+/// Default maximum stream duration before requiring reconnection (10 seconds)
+const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Maximum events to send per stream before requiring reconnection
+const MAX_EVENTS_PER_STREAM: usize = 10000;
 
 // ==================== Types ====================
 
@@ -342,7 +348,7 @@ impl ChannelManager {
             _ => return,
         };
 
-        let event_time = chrono::Utc::now().timestamp_millis();
+        let event_time = chrono::Utc::now();
         if let Err(e) = db.update_event_stream_cursor(
             stream_id,
             &ctx.payment_stack_id,
@@ -621,7 +627,7 @@ pub async fn publish_attachment_handler(
 }
 
 /// Create the transaction:completed event with JWT receipt containing all attachments
-fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> ChannelEvent {
+pub(crate) fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> ChannelEvent {
     info!(
         channel_id = %channel_id,
         has_jwt_key_pair = manager.jwt_key_pair.is_some(),
@@ -764,8 +770,8 @@ fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> C
                                 if let Ok(json_str) = serde_json::to_string(&envelope) {
                                     let event_time = cloud_event
                                         .time()
-                                        .map(|t| t.timestamp_millis())
-                                        .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                                        .cloned()
+                                        .unwrap_or_else(chrono::Utc::now);
                                     if let Err(e) = db_manager.insert_cloud_event(
                                         envelope.id.clone(),
                                         envelope.ty.clone(),
@@ -853,6 +859,9 @@ pub async fn transactions_sse_handler(
 // ==================== SSE Stream Helpers ====================
 
 /// Create SSE stream for a channel
+///
+/// The stream ends after `DEFAULT_STREAM_TIMEOUT` or `MAX_EVENTS_PER_STREAM`,
+/// sending a "reconnect" event to signal the client to reconnect.
 fn create_channel_sse_stream(
     manager: Arc<ChannelManager>,
     rx: broadcast::Receiver<ChannelEvent>,
@@ -861,10 +870,21 @@ fn create_channel_sse_stream(
     stream_id: Option<String>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let stream = async_stream::stream! {
+        let stream_start = Instant::now();
+        let mut events_sent: usize = 0;
+
         // First, replay historical events
         for event in replay_events {
+            if events_sent >= MAX_EVENTS_PER_STREAM {
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"event_limit"}"#.to_string()));
+                return;
+            }
+
             let event_id = event.id().to_string();
             let json = serde_json::to_string(&event).unwrap_or_default();
+            events_sent += 1;
             yield Ok(SseEvent::default()
                 .id(event_id.clone())
                 .event("message")
@@ -879,10 +899,38 @@ fn create_channel_sse_stream(
         // Then switch to live events
         let mut rx = rx;
         loop {
+            // Check time limit
+            if stream_start.elapsed() >= DEFAULT_STREAM_TIMEOUT {
+                info!(
+                    channel_id = %channel_id,
+                    elapsed_secs = %stream_start.elapsed().as_secs(),
+                    events_sent = %events_sent,
+                    "Channel stream timeout, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"timeout"}"#.to_string()));
+                break;
+            }
+
+            // Check event limit
+            if events_sent >= MAX_EVENTS_PER_STREAM {
+                info!(
+                    channel_id = %channel_id,
+                    events_sent = %events_sent,
+                    "Channel stream event limit, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"event_limit"}"#.to_string()));
+                break;
+            }
+
             match rx.recv().await {
                 Ok(event) => {
                     let event_id = event.id().to_string();
                     let json = serde_json::to_string(&event).unwrap_or_default();
+                    events_sent += 1;
                     yield Ok(SseEvent::default()
                         .id(event_id.clone())
                         .event("message")
@@ -909,18 +957,51 @@ fn create_channel_sse_stream(
 }
 
 /// Create SSE stream for transactions
+///
+/// The stream ends after `DEFAULT_STREAM_TIMEOUT` or `MAX_EVENTS_PER_STREAM`,
+/// sending a "reconnect" event to signal the client to reconnect.
 fn create_transactions_sse_stream(
     rx: broadcast::Receiver<TransactionNotification>,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let stream = async_stream::stream! {
+        let stream_start = Instant::now();
+        let mut events_sent: usize = 0;
         let mut rx = rx;
+
         loop {
+            // Check time limit
+            if stream_start.elapsed() >= DEFAULT_STREAM_TIMEOUT {
+                info!(
+                    elapsed_secs = %stream_start.elapsed().as_secs(),
+                    events_sent = %events_sent,
+                    "Transactions stream timeout, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"timeout"}"#.to_string()));
+                break;
+            }
+
+            // Check event limit
+            if events_sent >= MAX_EVENTS_PER_STREAM {
+                info!(
+                    events_sent = %events_sent,
+                    "Transactions stream event limit, signaling reconnect"
+                );
+                yield Ok(SseEvent::default()
+                    .event("reconnect")
+                    .data(r#"{"reason":"event_limit"}"#.to_string()));
+                break;
+            }
+
             match rx.recv().await {
                 Ok(notification) => {
                     let json = serde_json::to_string(&notification).unwrap_or_default();
+                    events_sent += 1;
                     debug!(
                         tx_id = %notification.id,
                         channel_id = %notification.channel_id,
+                        events_sent = %events_sent,
                         "Sending transaction to SSE client"
                     );
                     yield Ok(SseEvent::default()

@@ -20,7 +20,7 @@ use crate::{
         endpoints::{
             channels::{
                 BasketItem, ChannelEvent, PaymentDetails, PaymentFailedData, PaymentVerifiedData,
-                TransactionNotification,
+                TransactionNotification, create_completion_event,
             },
             serialize_to_base64,
         },
@@ -235,8 +235,8 @@ pub async fn handler(
         if let Ok(json_str) = serde_json::to_string(&envelope) {
             let event_time = event
                 .time()
-                .map(|t| t.timestamp_millis())
-                .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+                .cloned()
+                .unwrap_or_else(chrono::Utc::now);
             if let Err(e) = state.db_manager.insert_cloud_event(
                 envelope.id.clone(),
                 envelope.ty.clone(),
@@ -335,6 +335,94 @@ pub async fn handler(
                     product_id: product_id.clone(),
                 });
                 channel_manager.publish(tx_id, channel_event);
+
+                // Free-tier: if amount is 0, call actors' /free endpoints
+                // and store their responses as attachments directly (skip settle)
+                info!(
+                    "===> {:?}",
+                    request.payment_requirements.max_amount_required
+                );
+
+                if request.payment_requirements.max_amount_required.0 == "0" {
+                    info!("Free-tier codepath");
+
+                    let hooks = state.actors.hooks();
+                    let client = reqwest::Client::new();
+
+                    for hook_actor in hooks {
+                        if let Some(hook_role) = hook_actor.hook_role() {
+                            if let Some(ping_url) = &hook_role.ping {
+                                let free_url = ping_url.replace("/ping", "/free");
+                                let actor_id = hook_actor.id.clone();
+
+                                match client
+                                    .post(&free_url)
+                                    .json(&serde_json::json!({
+                                        "transaction_id": tx_id,
+                                        "product": product_id,
+                                        "payer": payer.to_string(),
+                                    }))
+                                    .send()
+                                    .await
+                                {
+                                    Ok(resp) if resp.status().is_success() => {
+                                        if let Ok(data) = resp.json::<serde_json::Value>().await {
+                                            // Store under each configured attachment key
+                                            let attachment_keys: Vec<String> = hook_role
+                                                .event
+                                                .post_settlement
+                                                .as_ref()
+                                                .map(|h| {
+                                                    h.attachments
+                                                        .iter()
+                                                        .map(|a| a.key.clone())
+                                                        .collect()
+                                                })
+                                                .unwrap_or_else(|| vec![actor_id.clone()]);
+
+                                            for key in attachment_keys {
+                                                channel_manager.store_attachment(
+                                                    tx_id,
+                                                    actor_id.clone(),
+                                                    key,
+                                                    data.clone(),
+                                                );
+                                            }
+
+                                            info!(
+                                                actor_id = %actor_id,
+                                                free_url = %free_url,
+                                                "Free-tier: stored attachment from actor"
+                                            );
+                                        }
+                                    }
+                                    Ok(resp) => {
+                                        warn!(
+                                            actor_id = %actor_id,
+                                            free_url = %free_url,
+                                            status = %resp.status(),
+                                            "Free-tier: actor /free returned error"
+                                        );
+                                    }
+                                    Err(e) => {
+                                        warn!(
+                                            actor_id = %actor_id,
+                                            free_url = %free_url,
+                                            error = %e,
+                                            "Free-tier: failed to reach actor /free"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Check if all required attachments are now present
+                    if channel_manager.has_all_required_attachments(tx_id) {
+                        let completion_event = create_completion_event(channel_manager, tx_id);
+                        channel_manager.publish(tx_id, completion_event);
+                    }
+                }
             }
             VerifyResponse::Invalid { reason, payer } => {
                 let channel_event = ChannelEvent::payment_failed(PaymentFailedData {

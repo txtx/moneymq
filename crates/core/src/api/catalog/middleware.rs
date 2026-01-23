@@ -763,7 +763,7 @@ pub async fn payment_middleware(
 
                     // Post-process the response
                     if response.status().is_success() {
-                        println!("\x1b[32m$ Success\x1b[0m - Payment completed successfully");
+                        println!("\x1b[32m$ Success\x1b[0m - Payment verified successfully");
 
                         // Call facilitator /settle endpoint to finalize payment
                         match settle_payment_with_facilitator(

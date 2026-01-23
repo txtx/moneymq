@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -11,9 +12,9 @@ pub struct EventStreamModel {
     pub payment_stack_id: String,
     pub is_sandbox: bool,
     pub last_event_id: Option<String>,
-    pub last_event_time: Option<i64>,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub last_event_time: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 #[derive(Insertable)]
@@ -23,14 +24,14 @@ pub struct NewEventStream {
     pub payment_stack_id: String,
     pub is_sandbox: bool,
     pub last_event_id: Option<String>,
-    pub last_event_time: Option<i64>,
-    pub created_at: i64,
-    pub updated_at: i64,
+    pub last_event_time: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl NewEventStream {
     pub fn new(stream_id: String, payment_stack_id: String, is_sandbox: bool) -> Self {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = Utc::now();
         Self {
             stream_id,
             payment_stack_id,
@@ -53,16 +54,16 @@ impl NewEventStream {
 #[diesel(table_name = event_streams)]
 pub struct UpdateEventStreamCursor {
     pub last_event_id: Option<String>,
-    pub last_event_time: Option<i64>,
-    pub updated_at: i64,
+    pub last_event_time: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
 }
 
 impl UpdateEventStreamCursor {
-    pub fn new(event_id: String, event_time: i64) -> Self {
+    pub fn new(event_id: String, event_time: DateTime<Utc>) -> Self {
         Self {
             last_event_id: Some(event_id),
             last_event_time: Some(event_time),
-            updated_at: chrono::Utc::now().timestamp_millis(),
+            updated_at: Utc::now(),
         }
     }
 
@@ -167,7 +168,7 @@ pub fn update_stream_cursor(
     payment_stack_id: &str,
     is_sandbox: bool,
     event_id: &str,
-    event_time: i64,
+    event_time: DateTime<Utc>,
 ) -> QueryResult<usize> {
     use tracing::info;
 
