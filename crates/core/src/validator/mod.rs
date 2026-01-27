@@ -100,7 +100,7 @@ pub fn start_surfpool(
         return Ok(None);
     }
 
-    let (surfnet_svm, simnet_events_rx, geyser_events_rx) = SurfnetSvm::new();
+    let (surfnet_svm, simnet_events_rx, geyser_events_rx) = SurfnetSvm::default();
     let (simnet_commands_tx, simnet_commands_rx) = crossbeam::channel::unbounded();
     let (subgraph_commands_tx, _) = crossbeam::channel::unbounded();
     let _ = surfnet_svm.simnet_events_tx.clone();
@@ -116,6 +116,7 @@ pub fn start_surfpool(
             bind_host: host,
             bind_port: rpc_port,
             ws_port,
+            ..Default::default()
         },
         ..Default::default()
     };
@@ -146,7 +147,7 @@ pub fn start_surfpool(
                     "Surfnet shut down during startup".into(),
                 ));
             }
-            Ok(SimnetEvent::Ready) => break,
+            Ok(SimnetEvent::Ready(_)) => break,
             _other => continue,
         }
     }
