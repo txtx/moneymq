@@ -242,10 +242,7 @@ pub async fn handler(
     // We no longer use in-memory broadcast - events are delivered via DB polling
     if let Some(envelope) = CloudEventEnvelope::from_sdk_event(&event) {
         if let Ok(json_str) = serde_json::to_string(&envelope) {
-            let event_time = event
-                .time()
-                .cloned()
-                .unwrap_or_else(chrono::Utc::now);
+            let event_time = event.time().cloned().unwrap_or_else(chrono::Utc::now);
             if let Err(e) = state.db_manager.insert_cloud_event(
                 envelope.id.clone(),
                 envelope.ty.clone(),

@@ -1123,11 +1123,7 @@ mod tests {
         assert_eq!(events.len(), 10, "First connection should get 10 events");
 
         // Manually update cursor to event_4 (simulating client consumed events 0-4)
-        broadcaster.update_stream_cursor(
-            stream_id,
-            &event_ids[4],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, &event_ids[4], chrono::Utc::now());
 
         // Reconnect - should get events 5-9 (5 events)
         let events = broadcaster.get_stateful_replay_events(stream_id, None, 10);
@@ -1152,11 +1148,7 @@ mod tests {
         let _ = broadcaster.get_stateful_replay_events(stream_id, None, 20);
 
         // Set stream cursor to event_15
-        broadcaster.update_stream_cursor(
-            stream_id,
-            &event_ids[15],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, &event_ids[15], chrono::Utc::now());
 
         // Request with explicit cursor at event_5 and limit=3
         let events = broadcaster.get_stateful_replay_events(stream_id, Some(&event_ids[5]), 3);
@@ -1251,11 +1243,7 @@ mod tests {
         // Stream A: first consume all events, then update cursor
         let stream_a = "stream_a";
         let _ = broadcaster.get_stateful_replay_events(stream_a, None, 10);
-        broadcaster.update_stream_cursor(
-            stream_a,
-            &event_ids[9],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_a, &event_ids[9], chrono::Utc::now());
 
         // Stream B is new
         let stream_b = "stream_b";
@@ -1366,11 +1354,7 @@ mod tests {
         let _ = broadcaster.get_stateful_replay_events(stream_id, None, 0);
 
         // Set cursor to a fake event that doesn't exist
-        broadcaster.update_stream_cursor(
-            stream_id,
-            "nonexistent_event",
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, "nonexistent_event", chrono::Utc::now());
 
         // Should return empty since cursor event doesn't exist
         let events = broadcaster.get_stateful_replay_events(stream_id, None, 10);
@@ -1392,11 +1376,7 @@ mod tests {
         // Create stream and set cursor to last of first batch
         let stream_id = "large_batch_stream";
         let _ = broadcaster.get_stateful_replay_events(stream_id, None, 2);
-        broadcaster.update_stream_cursor(
-            stream_id,
-            &first_batch[1],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, &first_batch[1], chrono::Utc::now());
 
         // Insert 100 more events while disconnected (with different prefix)
         let second_batch = insert_test_events_with_prefix(db, "large_2", 100, "test_stack", true);
@@ -1477,11 +1457,7 @@ mod tests {
         assert_eq!(events[0].id, event_ids[0]);
 
         // Step 3: Update cursor (simulating consuming the event)
-        broadcaster.update_stream_cursor(
-            stream_id,
-            &event_ids[0],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, &event_ids[0], chrono::Utc::now());
 
         // Verify cursor was persisted
         let stream = db
@@ -1520,11 +1496,7 @@ mod tests {
         assert_eq!(events.len(), 5);
 
         // Consume only first 3 events (update cursor to event 2, 0-indexed)
-        broadcaster.update_stream_cursor(
-            stream_id,
-            &batch1[2],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, &batch1[2], chrono::Utc::now());
 
         // User disconnects, more events arrive
         let batch2 = insert_test_events_with_prefix(db, "partial_2", 3, "test_stack", true);
@@ -1620,20 +1592,12 @@ mod tests {
         // Stream A: consumes all 10, cursor at event 9
         let stream_a = "stream_alpha";
         let _ = broadcaster.get_stateful_replay_events(stream_a, None, 10);
-        broadcaster.update_stream_cursor(
-            stream_a,
-            &events[9],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_a, &events[9], chrono::Utc::now());
 
         // Stream B: consumes only 5, cursor at event 4
         let stream_b = "stream_beta";
         let _ = broadcaster.get_stateful_replay_events(stream_b, None, 10);
-        broadcaster.update_stream_cursor(
-            stream_b,
-            &events[4],
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_b, &events[4], chrono::Utc::now());
 
         // Insert 2 more events
         let more_events =
@@ -1917,11 +1881,7 @@ mod tests {
         }
 
         // Step 6: Update cursor (as SSE stream would do after yielding)
-        broadcaster.update_stream_cursor(
-            "sim_stream",
-            "sim_live_1",
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor("sim_stream", "sim_live_1", chrono::Utc::now());
 
         // Step 7: Verify cursor was updated
         let stream = db
@@ -2085,11 +2045,7 @@ mod tests {
         assert_eq!(replay1.len(), 2, "First connection should get 2 events");
 
         // Simulate consuming both events (update cursor to last event)
-        broadcaster.update_stream_cursor(
-            stream_id,
-            "cursor_prod_event_2",
-            chrono::Utc::now(),
-        );
+        broadcaster.update_stream_cursor(stream_id, "cursor_prod_event_2", chrono::Utc::now());
 
         // Verify cursor is set
         let db = broadcaster.db_manager();
