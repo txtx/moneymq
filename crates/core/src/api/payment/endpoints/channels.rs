@@ -10,7 +10,12 @@
 //! - `POST /payment/v1/channels/{channelId}/attachments` - Attach processor data to transaction
 //! - `GET /payment/v1/channels/transactions` - SSE stream for new transactions
 
-use std::{collections::HashMap, convert::Infallible, sync::Arc, time::{Duration, Instant}};
+use std::{
+    collections::HashMap,
+    convert::Infallible,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension,
@@ -627,7 +632,10 @@ pub async fn publish_attachment_handler(
 }
 
 /// Create the transaction:completed event with JWT receipt containing all attachments
-pub(crate) fn create_completion_event(manager: &Arc<ChannelManager>, channel_id: &str) -> ChannelEvent {
+pub(crate) fn create_completion_event(
+    manager: &Arc<ChannelManager>,
+    channel_id: &str,
+) -> ChannelEvent {
     info!(
         channel_id = %channel_id,
         has_jwt_key_pair = manager.jwt_key_pair.is_some(),
