@@ -2,17 +2,35 @@
   <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/txtx/moneymq/main/docs/assets/moneymq-github-hero-dark.png">
       <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/txtx/moneymq/main/docs/assets/moneymq-github-hero-light.png">
-      <img alt="Stablecoin Payment Engine" style="max-width: 60%;">
+      <img alt="MoneyMQ — Open Payment Engine for Stablecoins" style="max-width: 60%;">
   </picture>
+
+  <h3>The local-first, open-source payment engine for stablecoins</h3>
+  <p><em>Think of it as Stripe, but for stablecoins — declarative, self-hosted, and yield-bearing.</em></p>
+
+  <p>
+    <a href="https://github.com/txtx/moneymq/actions"><img src="https://img.shields.io/github/actions/workflow/status/txtx/moneymq/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+    <a href="https://github.com/txtx/moneymq/releases"><img src="https://img.shields.io/github/v/release/txtx/moneymq?style=flat-square&label=release" alt="Release"></a>
+    <a href="https://crates.io/crates/moneymq"><img src="https://img.shields.io/crates/v/moneymq?style=flat-square" alt="Crates.io"></a>
+    <a href="https://github.com/txtx/moneymq/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square" alt="License"></a>
+    <a href="https://discord.gg/rqXmWsn2ja"><img src="https://img.shields.io/discord/1234567890?style=flat-square&label=Discord&color=5865F2" alt="Discord"></a>
+  </p>
 </div>
 
-## ⚡️ Open payment engine for stablecoins
+---
 
-Build, test and deploy stablecoin payments right from your laptop.
-Simulate invoices, subscriptions, or pay-per-API calls — then deploy anywhere in one click.
-Your cashflow earns yield by default. Open-source, portable, and built on modern standards (x402-ready).
+Build, test, and deploy stablecoin payments right from your laptop. Define invoices, subscriptions, and pay-per-API billing as declarative YAML — then deploy anywhere. Open-source, portable, and x402-ready.
 
-## MoneyMQ in action: 101 Series
+## Key Features
+
+- **Local-first sandbox** — Spin up your entire payment stack locally (products, prices, billing rules, test accounts) without touching external APIs. Billing is code.
+- **Native x402 support** — Test, iterate, and deploy x402 payment-gated API endpoints in minutes with an auto-provisioned local sandbox.
+- **MCP embedded, agent-ready** — Built-in MCP runtime connects AI agents directly to your payment stack for autonomous payment strategy design and testing.
+- **Embedded yield** *(coming soon)* — Idle stablecoin liquidity is automatically routed to yield strategies. Your cashflow earns by default.
+- **Stripe-compatible import** — Import existing products, prices, and plans from Stripe. Migrate incrementally.
+
+## MoneyMQ in action
+
 <a href="https://www.youtube.com/playlist?list=PL0FMgRjJMRzPXNmWJsnOzpoPTPMuSlL2j">
   <picture>
     <source srcset="https://raw.githubusercontent.com/txtx/moneymq/main/docs/assets/youtube.png">
@@ -20,90 +38,78 @@ Your cashflow earns yield by default. Open-source, portable, and built on modern
   </picture>
 </a>
 
-## 💡 Key Features
+## Installation
 
-### 🛠️ Integrated Local Environment
-Spin up your entire payment stack locally — product catalog, billing rules and test accounts — without touching external APIs.
-Simulate checkouts, test 402-gated endpoints, and preview your logic in a real sandbox before deployment.
-MoneyMQ runs offline, integrates seamlessly with your existing tools, and treats **billing as declarative YAML code** — ensuring your production setup is reproducible and predictable.
-
-### 🌎 The Easiest Way to Build with x402
-**MoneyMQ** comes with native support for x402 payment flows.
-It automatically provisions a local sandbox with all required components — letting you test, iterate, and deploy x402 integrations in minutes.
-
-### 🧠 MCP Embedded and Agent-Ready
-With an embedded MCP runtime, MoneyMQ connects your agent directly to your payment stack and codebase.
-This enables autonomous agents to design, test, and optimize payment strategies — using real context from your codebase and environment.
-
-### 💰 Embedded Yield (Coming soon)
-Your balances don’t just sit — they earn.
-Idle stablecoin liquidity is automatically routed to yield strategies, so your cashflow grows by default.
-
----
-
-## 🧩 Installation
-
-Install pre-built binaries:
-
+**Homebrew (macOS)**
 ```console
-# macOS (Homebrew)
 brew install txtx/taps/moneymq
-
-# Updating MoneyMQ for Homebrew users
-brew tap txtx/taps
-brew reinstall moneymq
 ```
 
-Install from source:
-
+**From source**
 ```console
-# Clone repo
-git clone https://github.com/txtx/moneymq.git
-
-# Enter repo
-cd moneymq
-
-# Build
+git clone https://github.com/txtx/moneymq.git && cd moneymq
 cargo moneymq-install
 ```
 
-Or use Docker:
-
+**Docker**
 ```console
 docker run moneymq/moneymq --version
 ```
 
-Verify installation:
+Verify: `moneymq --version`
+
+## Getting Started
 
 ```console
-moneymq --version
-```
-
----
-
-## 🚀 Usage
-
-Start a local payment environment:
-
-```console
+# Start a local payment sandbox
 moneymq sandbox
 ```
 
 From there, you can:
-- Define products, prices, and plans locally (or import from Stripe).
-- Simulate checkout sessions and API metering.
-- Test x402-gated endpoints before going live.
+- Define products, prices, and plans locally (or import from Stripe)
+- Simulate checkout sessions and API metering
+- Test x402-gated endpoints before going live
 
-## ⭐️ How to Contribute
+## Architecture
 
-Start by starring the repository!
+MoneyMQ is a Rust workspace organized into focused crates:
 
-We are actively developing MoneyMQ and we welcome contributions from the community. If you'd like to get involved, here’s how:
+| Crate | Description |
+|---|---|
+| [`crates/cli`](crates/cli) | Command-line interface |
+| [`crates/core`](crates/core) | Core payment logic and API endpoints |
+| [`crates/mcp`](crates/mcp) | Embedded MCP server runtime |
+| [`crates/sdk`](crates/sdk) | SDK for integrations |
+| [`crates/stream`](crates/stream) | Event streaming |
+| [`crates/studio`](crates/studio) | Studio UI |
+| [`crates/types`](crates/types) | Shared type definitions |
+| [`crates/drivers/stripe`](crates/drivers/stripe) | Stripe driver |
+| [`crates/drivers/kit`](crates/drivers/kit) | Driver toolkit |
 
-- Join the discussion on [Discord](https://discord.gg/rqXmWsn2ja)
+**Examples:** [`examples/surfpool`](examples/surfpool) · [`examples/x402`](examples/x402) · [`examples/agent-buyer`](examples/agent-buyer) · [`examples/agent-seller`](examples/agent-seller)
 
-- Explore and contribute to open issues: [GitHub Issues](https://github.com/txtx/moneymq/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22help%20wanted%22)
+## Community
 
-- Get releases updates via [X](https://x.com/txtx_sol)
+- **Discord** — [Join the conversation](https://discord.gg/rqXmWsn2ja)
+- **X / Twitter** — [Release updates](https://x.com/txtx_sol)
+- **Issues** — [Help wanted](https://github.com/txtx/moneymq/issues?q=is%3Aissue+state%3Aopen+label%3A%22help+wanted%22)
 
-Your contributions help shape the future of MoneyMQ.
+## Contributing
+
+We welcome contributions of all kinds. Here's how to get started:
+
+1. Check out issues labeled [`good first issue`](https://github.com/txtx/moneymq/issues?q=is%3Aissue+state%3Aopen+label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/txtx/moneymq/issues?q=is%3Aissue+state%3Aopen+label%3A%22help+wanted%22)
+2. Fork the repo, create a branch, and open a pull request
+3. Join [Discord](https://discord.gg/rqXmWsn2ja) for questions and discussion
+
+Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before contributing.
+
+## Security
+
+MoneyMQ handles payment logic — security is a first-class concern.
+
+If you discover a security vulnerability, please report it responsibly via [security@txtx.io](mailto:security@txtx.io). **Do not open a public issue for security vulnerabilities.**
+
+## License
+
+MoneyMQ is licensed under the [Apache License 2.0](LICENSE).
