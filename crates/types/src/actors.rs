@@ -391,7 +391,7 @@ pub fn load_actors_from_dir(actors_dir: &Path) -> Result<ActorsConfig, String> {
 
         if path
             .extension()
-            .map_or(false, |ext| ext == "yaml" || ext == "yml")
+            .is_some_and(|ext| ext == "yaml" || ext == "yml")
         {
             let content = std::fs::read_to_string(&path)
                 .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;

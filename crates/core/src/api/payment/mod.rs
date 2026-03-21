@@ -276,6 +276,7 @@ pub async fn create_payment_api_config(
                 model: PriceModel::Free,
             },
             token_2022: Token2022Config::default(),
+            allow_durable_transactions: false,
         },
         kora: KoraConfig::default(),
         metrics: MetricsConfig::default(),

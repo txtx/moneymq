@@ -1,7 +1,8 @@
+use std::str::FromStr;
+
 use solana_rpc_client::rpc_client::RpcClient;
 use solana_signature::Signature;
 use solana_transaction_status::{EncodedConfirmedTransactionWithStatusMeta, UiTransactionEncoding};
-use std::str::FromStr;
 
 use super::PaymentRequirements;
 use crate::error::Error;

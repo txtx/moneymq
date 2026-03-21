@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use solana_hash::Hash;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_keychain::SolanaSigner;
@@ -7,10 +9,13 @@ use solana_rpc_client::rpc_client::RpcClient;
 use solana_signature::Signature;
 use solana_system_interface::instruction as system_instruction;
 use solana_transaction::Transaction;
-use std::str::FromStr;
 
-use crate::error::Error;
-use crate::protocol::methods::solana::{programs, PaymentPayload, PaymentProof, PaymentRequirements, NETWORK};
+use crate::{
+    error::Error,
+    protocol::methods::solana::{
+        programs, PaymentPayload, PaymentProof, PaymentRequirements, NETWORK,
+    },
+};
 
 /// Build a payment transaction from x402 payment requirements.
 ///
@@ -113,6 +118,142 @@ pub async fn build_payment(
     })
 }
 
+/// Build a payment and return the base64-encoded `X-PAYMENT` header value,
+/// ready to use directly with the x402 protocol.
+///
+/// This encodes the payment in the wire format expected by x402 facilitators:
+/// `base64({ scheme: "exact", network, x402Version: 1, payload: { transaction } })`
+pub async fn build_payment_header(
+    signer: &dyn SolanaSigner,
+    rpc: &RpcClient,
+    requirements: &PaymentRequirements,
+) -> Result<String, Error> {
+    let payload = build_payment(signer, rpc, requirements).await?;
+
+    let tx_base64 = match &payload.proof {
+        PaymentProof::Transaction { transaction } => transaction.clone(),
+        PaymentProof::Signature { signature } => signature.clone(),
+    };
+
+    let cluster = requirements.cluster.as_deref().unwrap_or("mainnet-beta");
+    let network = match cluster {
+        "devnet" => "solana-devnet",
+        "mainnet-beta" => "solana",
+        _ => "solana-devnet",
+    };
+
+    let envelope = serde_json::json!({
+        "scheme": "exact",
+        "network": network,
+        "x402Version": 1,
+        "payload": {
+            "transaction": tx_base64,
+        },
+    });
+
+    let json = serde_json::to_string(&envelope)
+        .map_err(|e| Error::Other(format!("JSON serialization failed: {e}")))?;
+    Ok(base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        json.as_bytes(),
+    ))
+}
+
+/// Parse an x402 challenge from response headers and/or body.
+///
+/// Checks for:
+/// 1. `X-PAYMENT-REQUIRED` header containing JSON `PaymentRequirements`
+/// 2. Response body with `{ "accepts": [...] }` (x402-express format)
+///
+/// Returns `None` if no Solana x402 challenge is found.
+pub fn parse_x402_challenge(
+    headers: &[(String, String)],
+    body: Option<&str>,
+) -> Option<PaymentRequirements> {
+    // Try X-PAYMENT-REQUIRED header first
+    if let Some(header) = headers.iter().find(|(k, _)| k == "x-payment-required") {
+        if let Ok(req) = serde_json::from_str::<PaymentRequirements>(&header.1) {
+            return Some(req);
+        }
+    }
+
+    // Try response body (x402-express format)
+    if let Some(body) = body {
+        if let Some(req) = parse_accepts_body(body) {
+            return Some(req);
+        }
+    }
+
+    None
+}
+
+/// x402-express response body format.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct X402ResponseBody {
+    #[serde(default)]
+    accepts: Vec<X402Accept>,
+}
+
+/// A single entry in the x402 `accepts` array.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct X402Accept {
+    network: Option<String>,
+    max_amount_required: Option<String>,
+    resource: Option<String>,
+    description: Option<String>,
+    pay_to: Option<String>,
+    asset: Option<String>,
+    max_timeout_seconds: Option<u64>,
+    extra: Option<X402Extra>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct X402Extra {
+    fee_payer: Option<String>,
+}
+
+/// Parse the x402-express body `{ "accepts": [...] }` into `PaymentRequirements`.
+fn parse_accepts_body(body: &str) -> Option<PaymentRequirements> {
+    let parsed: X402ResponseBody = serde_json::from_str(body).ok()?;
+
+    let accept = parsed.accepts.iter().find(|a| {
+        a.network
+            .as_deref()
+            .is_some_and(|n| n.starts_with("solana"))
+    })?;
+
+    let network = accept.network.as_deref()?;
+    let cluster = match network {
+        "solana" => "mainnet-beta",
+        "solana-devnet" => "devnet",
+        _ => network,
+    };
+
+    Some(PaymentRequirements {
+        network: NETWORK.to_string(),
+        cluster: Some(cluster.to_string()),
+        recipient: accept.pay_to.clone().unwrap_or_default(),
+        amount: accept.max_amount_required.clone().unwrap_or_default(),
+        currency: accept.asset.clone().unwrap_or("SOL".to_string()),
+        decimals: Some(6),
+        token_program: None,
+        resource: accept.resource.clone().unwrap_or_default(),
+        description: accept.description.clone(),
+        max_age: accept.max_timeout_seconds,
+        recent_blockhash: None,
+        fee_payer: accept
+            .extra
+            .as_ref()
+            .and_then(|e| e.fee_payer.as_ref())
+            .map(|_| true),
+        fee_payer_key: accept.extra.as_ref().and_then(|e| e.fee_payer.clone()),
+        extra: None,
+    })
+}
+
 // ── Compute budget instructions ──
 
 fn compute_unit_price_ix(micro_lamports: u64) -> Instruction {
@@ -162,8 +303,7 @@ fn build_spl_instructions(
     amount: u64,
     fee_payer: Option<&Pubkey>,
 ) -> Result<(), Error> {
-    let mint =
-        Pubkey::from_str(spl).map_err(|e| Error::Other(format!("Invalid mint: {e}")))?;
+    let mint = Pubkey::from_str(spl).map_err(|e| Error::Other(format!("Invalid mint: {e}")))?;
     let token_program = Pubkey::from_str(
         requirements
             .token_program
@@ -271,5 +411,134 @@ fn resolve_mint<'a>(currency: &'a str, cluster: Option<&str>) -> Option<&'a str>
             _ => "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",
         }),
         _ => Some(currency),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_x402_express_body() {
+        let body = r#"{
+            "x402Version": 1,
+            "error": "X-PAYMENT header is required",
+            "accepts": [{
+                "scheme": "exact",
+                "network": "solana-devnet",
+                "maxAmountRequired": "1000",
+                "resource": "http://localhost:3402/x402/joke",
+                "description": "A random joke",
+                "payTo": "CXhrFZJLKqjzmP3sjYLcF4dTeXWKCy9e2SXXZ2Yo6MPY",
+                "maxTimeoutSeconds": 60,
+                "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+                "extra": { "feePayer": "6AfzJJo1KfhNWKe56wa5EWszTNQ7B1W5Kfh5SY2JkRGQ" }
+            }]
+        }"#;
+
+        let req = parse_accepts_body(body).unwrap();
+        assert_eq!(req.amount, "1000");
+        assert_eq!(req.recipient, "CXhrFZJLKqjzmP3sjYLcF4dTeXWKCy9e2SXXZ2Yo6MPY");
+        assert_eq!(req.cluster.as_deref(), Some("devnet"));
+        assert_eq!(req.fee_payer, Some(true));
+        assert_eq!(
+            req.fee_payer_key.as_deref(),
+            Some("6AfzJJo1KfhNWKe56wa5EWszTNQ7B1W5Kfh5SY2JkRGQ")
+        );
+        assert_eq!(req.currency, "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+    }
+
+    #[test]
+    fn parse_x402_express_body_no_solana() {
+        let body = r#"{ "accepts": [{ "network": "base-sepolia" }] }"#;
+        assert!(parse_accepts_body(body).is_none());
+    }
+
+    #[test]
+    fn parse_x402_header_format() {
+        let json = serde_json::json!({
+            "network": "solana",
+            "recipient": "CXhrFZJLKqjzmP3sjYLcF4dTeXWKCy9e2SXXZ2Yo6MPY",
+            "amount": "10000",
+            "currency": "USDC",
+            "resource": "/api/v1/data",
+            "decimals": 6
+        });
+
+        let headers = vec![(
+            "x-payment-required".to_string(),
+            json.to_string(),
+        )];
+
+        let req = parse_x402_challenge(&headers, None).unwrap();
+        assert_eq!(req.amount, "10000");
+        assert_eq!(req.currency, "USDC");
+    }
+
+    #[test]
+    fn parse_x402_challenge_from_body() {
+        let body = r#"{
+            "x402Version": 1,
+            "accepts": [{
+                "network": "solana",
+                "maxAmountRequired": "5000",
+                "payTo": "abc123",
+                "asset": "SOL",
+                "resource": "/test"
+            }]
+        }"#;
+
+        let headers: Vec<(String, String)> = vec![];
+        let req = parse_x402_challenge(&headers, Some(body)).unwrap();
+        assert_eq!(req.amount, "5000");
+        assert_eq!(req.recipient, "abc123");
+        assert_eq!(req.cluster.as_deref(), Some("mainnet-beta"));
+    }
+
+    #[test]
+    fn parse_x402_challenge_prefers_header() {
+        let header_json = serde_json::json!({
+            "network": "solana",
+            "recipient": "from-header",
+            "amount": "100",
+            "currency": "SOL",
+            "resource": "/test"
+        });
+        let headers = vec![(
+            "x-payment-required".to_string(),
+            header_json.to_string(),
+        )];
+        let body = r#"{ "accepts": [{ "network": "solana", "payTo": "from-body", "maxAmountRequired": "999", "asset": "SOL", "resource": "/test" }] }"#;
+
+        let req = parse_x402_challenge(&headers, Some(body)).unwrap();
+        assert_eq!(req.recipient, "from-header");
+        assert_eq!(req.amount, "100");
+    }
+
+    #[test]
+    fn parse_invalid_returns_none() {
+        assert!(parse_accepts_body("not json").is_none());
+        assert!(parse_x402_challenge(&[], None).is_none());
+        assert!(parse_x402_challenge(&[], Some("garbage")).is_none());
+    }
+
+    #[test]
+    fn resolve_mint_known_symbols() {
+        assert_eq!(resolve_mint("SOL", None), None);
+        assert_eq!(resolve_mint("sol", None), None);
+        assert_eq!(
+            resolve_mint("USDC", None),
+            Some("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")
+        );
+        assert_eq!(
+            resolve_mint("USDC", Some("devnet")),
+            Some("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU")
+        );
+    }
+
+    #[test]
+    fn resolve_mint_passthrough() {
+        let addr = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+        assert_eq!(resolve_mint(addr, None), Some(addr));
     }
 }
