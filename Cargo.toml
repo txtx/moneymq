@@ -10,6 +10,7 @@ members = [
     "crates/stream",
     "crates/studio",
     "crates/types",
+    "crates/x402-sdk",
 ]
 exclude = ["examples/*"]
 default-members = ["crates/cli"]
