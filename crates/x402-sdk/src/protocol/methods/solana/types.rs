@@ -3,10 +3,26 @@ use serde::{Deserialize, Serialize};
 /// Network identifier for Solana x402 payments.
 pub const NETWORK: &str = "solana";
 
-/// x402 payment header name.
-pub const X402_PAYMENT_HEADER: &str = "X-PAYMENT";
+/// Legacy v1 client payment header.
+pub const X402_V1_PAYMENT_HEADER: &str = "X-PAYMENT";
 
-/// x402 payment-required header (server → client).
+/// Legacy v1 settlement response header.
+pub const X402_V1_PAYMENT_RESPONSE_HEADER: &str = "X-PAYMENT-RESPONSE";
+
+/// v2 client payment header.
+pub const X402_V2_PAYMENT_HEADER: &str = "PAYMENT-SIGNATURE";
+
+/// v2 payment-required header (server → client).
+pub const X402_V2_PAYMENT_REQUIRED_HEADER: &str = "PAYMENT-REQUIRED";
+
+/// v2 settlement response header.
+pub const X402_V2_PAYMENT_RESPONSE_HEADER: &str = "PAYMENT-RESPONSE";
+
+/// Back-compat alias for the legacy v1 payment header.
+pub const X402_PAYMENT_HEADER: &str = X402_V1_PAYMENT_HEADER;
+
+/// Back-compat alias for the legacy v1 payment-required header name used by
+/// older x402 Solana integrations in this workspace.
 pub const X402_PAYMENT_REQUIRED_HEADER: &str = "X-PAYMENT-REQUIRED";
 
 /// Default RPC URLs per network.
@@ -27,10 +43,12 @@ pub mod programs {
     pub const MEMO_PROGRAM: &str = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 }
 
-/// x402 payment requirements returned by the server in a 402 response.
+/// Solana payment requirements normalized for the Rust client.
 ///
-/// The server includes this as JSON in the `X-PAYMENT-REQUIRED` header
-/// to describe what payment is needed to access the resource.
+/// Canonical x402 v2 transports carry a `PaymentRequired` wrapper in the
+/// `PAYMENT-REQUIRED` header, while legacy v1 transports carry a 402 JSON body.
+/// This struct is the normalized Solana requirement entry selected from either
+/// source.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentRequirements {
@@ -86,11 +104,12 @@ pub struct PaymentRequirements {
     pub extra: Option<serde_json::Value>,
 }
 
-/// Payment payload sent by the client in the `X-PAYMENT` header.
+/// Solana scheme payload after the client signs a transaction.
 ///
-/// After building and signing a transaction that satisfies the
-/// `PaymentRequirements`, the client encodes this as JSON in the
-/// `X-PAYMENT` header and retries the original request.
+/// This is the mechanism-specific payload nested inside the versioned transport
+/// envelope:
+/// - v1 envelope: sent in `X-PAYMENT`
+/// - v2 envelope: sent in `PAYMENT-SIGNATURE`
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaymentPayload {

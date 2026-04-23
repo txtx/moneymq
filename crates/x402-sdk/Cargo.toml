@@ -40,6 +40,9 @@ bs58 = "0.5"
 base64 = "0.22"
 bincode = "1"
 
+# Random
+getrandom = "0.3"
+
 # Errors
 thiserror = "2"
 
