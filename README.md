@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> Project superseded by https://github.com/solana-foundation/pay
+
 <div align="center">
   <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/txtx/moneymq/main/docs/assets/moneymq-github-hero-dark.png">
